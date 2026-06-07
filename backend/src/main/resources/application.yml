@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: clientflow-backend
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:clientflow}
+    username: ${POSTGRES_USER:clientflow}
+    password: ${POSTGRES_PASSWORD:clientflow_dev_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+clientflow:
+  security:
+    # Expose Swagger UI / OpenAPI docs without authentication.
+    # Default true for local Capstone usability. Production runs with the
+    # `prod` profile (application-prod.yml), which sets this false so the
+    # API docs are not publicly reachable.
+    public-api-docs: true
+    # JWT signing config bound by JwtProperties. These are local-development
+    # defaults; override CLIENTFLOW_JWT_SECRET (and expiry, if needed) per
+    # environment. The prod profile must supply its own secret.
+    jwt:
+      secret: ${CLIENTFLOW_JWT_SECRET:change-me-local-development-secret-change-me-32b}
+      expiration-seconds: ${CLIENTFLOW_JWT_EXPIRATION_SECONDS:3600}

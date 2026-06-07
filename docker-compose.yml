@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clientflow}
+      POSTGRES_USER: ${POSTGRES_USER:-clientflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clientflow_dev_password}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - clientflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clientflow} -d ${POSTGRES_DB:-clientflow}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    ports:
+      - "8080:8080"
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-clientflow}
+      POSTGRES_USER: ${POSTGRES_USER:-clientflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clientflow_dev_password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      VITE_PROXY_API_TARGET: ${VITE_PROXY_API_TARGET:-http://backend:8080}
+    depends_on:
+      - backend
+
+volumes:
+  clientflow_postgres_data:

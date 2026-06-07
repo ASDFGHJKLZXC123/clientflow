@@ -1,0 +1,16 @@
+# Production profile overrides. Activate with: --spring.profiles.active=prod
+# Restricts public exposure of the OpenAPI/Swagger surface that is open in
+# local Capstone development.
+clientflow:
+  security:
+    # Swagger/OpenAPI paths are NOT publicly permitted in production; they
+    # require authentication (see SecurityConfig).
+    public-api-docs: false
+
+# Defense in depth: do not generate or serve the OpenAPI docs / Swagger UI
+# at all in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
