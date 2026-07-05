@@ -10,6 +10,9 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+        # Enable Hibernate statistics so tests can assert that read paths
+        # (GET/list) trigger zero entity UPDATEs (see TicketReadNoWriteTest).
+        generate_statistics: true
   flyway:
     enabled: false
 

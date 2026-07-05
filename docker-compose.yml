@@ -28,6 +28,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Phase 3.2 — report real readiness (Flyway migrated + web layer up), not just
+    # container start, so dependants can wait on `condition: service_healthy`.
+    # curl ships in the maven:eclipse-temurin base image. start_period is generous
+    # because the container runs `./mvnw spring-boot:run` (first boot resolves the
+    # Maven distribution + dependencies before the server listens).
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
 
   frontend:
     build: ./frontend
@@ -36,8 +47,11 @@ services:
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
       VITE_PROXY_API_TARGET: ${VITE_PROXY_API_TARGET:-http://backend:8080}
+    # Phase 3.2 — wait for the backend to be healthy (not merely started) so the
+    # dev-server proxy target is reachable on first request.
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   clientflow_postgres_data:

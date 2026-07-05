@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Phase 3.1 — structured logging + request-id tracing.
+
+  Every log line includes %X{requestId}, the correlation id set by
+  RequestIdFilter for the duration of each HTTP request (and echoed to clients
+  as the X-Request-Id response header). Lines emitted outside a request (startup,
+  scheduled workers) simply render an empty id.
+
+  Profiles:
+    * default/dev/test — human-readable console pattern with the request id.
+    * prod             — a flat key=value line that is trivially grep-/ingest-able
+                         by a log shipper. A full JSON encoder
+                         (net.logstash.logback:logstash-logback-encoder) is the
+                         documented follow-up; it is intentionally NOT added here
+                         to avoid an unpinned dependency in the core-gate change.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProfile name="prod">
+        <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>ts=%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} level=%-5level requestId=%X{requestId:-} logger=%logger{40} thread=%thread msg=%replace(%msg){'[\r\n]+', ' '}%n</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="STDOUT"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="!prod">
+        <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %clr(%-5level) %clr([%X{requestId:-}]){faint} %clr(%logger{36}){cyan} - %msg%n</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="STDOUT"/>
+        </root>
+    </springProfile>
+</configuration>

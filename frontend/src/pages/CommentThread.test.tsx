@@ -262,8 +262,15 @@ describe('CommentThread — states', () => {
     renderPage(MANAGER_USER);
     await screen.findByText('Test ticket');
 
-    expect(screen.getByText(/loading comments/i)).toBeInTheDocument();
+    // The comments fetch is kicked off by an effect, so the indicator may not be
+    // mounted on the exact tick the ticket title appears — await it rather than
+    // asserting synchronously (the prior race caused intermittent failures).
+    expect(await screen.findByText(/loading comments/i)).toBeInTheDocument();
+
+    // Resolve and let the resulting state update settle *inside* the test, so it
+    // doesn't leak an un-acted update into a later test in the suite.
     resolve([]);
+    await screen.findByText(/no comments yet/i);
   });
 
   it('shows empty state when no comments', async () => {

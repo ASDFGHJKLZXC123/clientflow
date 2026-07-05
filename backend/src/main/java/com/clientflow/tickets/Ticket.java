@@ -74,6 +74,15 @@ public class Ticket {
     @Column(name = "resolution_due_at")
     private Instant resolutionDueAt;
 
+    /**
+     * When the ticket transitioned into {@code RESOLVED}. Stamped once on that
+     * transition and preserved through {@code RESOLVED -> CLOSED}. Used for stable
+     * resolution metrics instead of the mutable {@code updatedAt} proxy. Null while
+     * the ticket has never been resolved.
+     */
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -202,6 +211,14 @@ public class Ticket {
 
     public void setResolutionDueAt(Instant resolutionDueAt) {
         this.resolutionDueAt = resolutionDueAt;
+    }
+
+    public Instant getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public void setResolvedAt(Instant resolvedAt) {
+        this.resolvedAt = resolvedAt;
     }
 
     public Instant getCreatedAt() {

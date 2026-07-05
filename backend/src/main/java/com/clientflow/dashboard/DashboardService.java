@@ -16,6 +16,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -75,11 +76,14 @@ public class DashboardService {
                     dueToday++;
                 }
             } else {
-                if (t.getUpdatedAt() != null && !t.getUpdatedAt().isBefore(weekStart)) {
+                // Use the stable resolved_at timestamp (not the mutable updatedAt
+                // proxy) so post-resolution edits do not skew resolution metrics.
+                Instant resolvedAt = t.getResolvedAt();
+                if (resolvedAt != null && !resolvedAt.isBefore(weekStart)) {
                     resolvedThisWeek++;
                 }
-                if (t.getCreatedAt() != null && t.getUpdatedAt() != null) {
-                    totalResolutionHours += hoursBetween(t.getCreatedAt(), t.getUpdatedAt());
+                if (t.getCreatedAt() != null && resolvedAt != null) {
+                    totalResolutionHours += hoursBetween(t.getCreatedAt(), resolvedAt);
                     resolvedCount++;
                 }
             }
@@ -129,8 +133,10 @@ public class DashboardService {
                     if (HIGH_PRIORITIES.contains(t.getPriority())) highPri++;
                     if (slaService.computeStatus(t, now) == TicketSlaStatus.OVERDUE) overdue++;
                 } else {
-                    if (t.getCreatedAt() != null && t.getUpdatedAt() != null) {
-                        totalHours += hoursBetween(t.getCreatedAt(), t.getUpdatedAt());
+                    // Same resolved_at basis as summary() — stable against later edits.
+                    Instant resolvedAt = t.getResolvedAt();
+                    if (t.getCreatedAt() != null && resolvedAt != null) {
+                        totalHours += hoursBetween(t.getCreatedAt(), resolvedAt);
                         resolvedCount++;
                     }
                 }
@@ -153,7 +159,8 @@ public class DashboardService {
         Instant now = Instant.now(clock);
 
         return scope.stream()
-                .sorted((a, b) -> b.getUpdatedAt().compareTo(a.getUpdatedAt()))
+                .sorted(Comparator.comparing(Ticket::getUpdatedAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(limit)
                 .map(t -> {
                     TicketSlaStatus sla = slaService.computeStatus(t, now);

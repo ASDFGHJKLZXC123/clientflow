@@ -11,8 +11,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "clientflow.security.jwt")
 public class JwtProperties {
 
+    /**
+     * The local-development placeholder secret. Safe only for local Capstone use.
+     * The prod-profile validator ({@link JwtSecretProdValidator}) rejects it so a
+     * production instance cannot boot on this placeholder.
+     */
+    public static final String DEFAULT_DEV_SECRET =
+            "change-me-local-development-secret-change-me-32b";
+
+    /** Minimum acceptable secret length in bytes for HS256 (256-bit) signing. */
+    public static final int MIN_SECRET_BYTES = 32;
+
     /** HMAC-SHA256 signing secret. Replace for any non-local environment. */
-    private String secret = "change-me-local-development-secret-change-me-32b";
+    private String secret = DEFAULT_DEV_SECRET;
 
     /** Token lifetime in seconds. Defaults to one hour. */
     private long expirationSeconds = 3600;

@@ -1,12 +1,12 @@
 # ClientFlow API Notes
 
-Documents the API behavior implemented through **Capstone 8** (Notifications and
-File Attachment Metadata), on top of the Capstone 7 Weekly Client Report
-Generator, the Capstone 6 Dashboard and Workload View, the Capstone 5 SLA
-tracking layer, the Capstone 4 ticket comments, the Capstone 3 ticket workflow,
-the Capstone 2 auth/roles layer, and the Capstone 1 health/docs surface. The
-backend runs on port `8080`. Endpoints not listed under "Implemented" are planned
-for later milestones and are not yet available.
+Documents the API behavior implemented through **Capstone 9** (Testing/CI/
+Deployment/Final Polish), on top of Capstone 8 Notifications and File Attachment
+Metadata, Capstone 7 Weekly Client Report Generator, Capstone 6 Dashboard and
+Workload View, the SLA tracking layer, ticket comments, ticket workflow,
+auth/roles, and the health/docs foundation. The backend runs on port `8080`.
+Endpoints not listed under "Implemented" are planned for later milestones and
+are not yet available.
 
 ## Authentication model
 
@@ -14,7 +14,8 @@ for later milestones and are not yet available.
   bearer token; clients send it on protected requests as
   `Authorization: Bearer <token>`.
 - The token default lifetime is `3600` seconds (configurable via
-  `CLIENTFLOW_JWT_EXPIRATION_SECONDS`). There are **no refresh tokens**.
+  `CLIENTFLOW_JWT_EXPIRATION_SECONDS`). There are **no refresh tokens** and no
+  public self-registration endpoint.
 - Public endpoints (no token required): `POST /api/auth/login`,
   `GET /api/health`, `GET /actuator/health`, and — locally only — the
   OpenAPI/Swagger surface. Every other endpoint requires a valid token.
@@ -129,9 +130,10 @@ authentication required). Returns `200 OK` with `status` and `service`:
 ### GET /actuator/health
 
 Spring Boot Actuator health endpoint. Always public. The Actuator web exposure
-is limited to `health` only, and health details are hidden
-(`management.endpoint.health.show-details: never`), so the response reports
-overall status without per-component detail. Typical response:
+is `health,info`; `health` is the only always-public actuator path (see
+`SecurityConfig`), while `/actuator/info` requires authentication. Health details
+are hidden (`management.endpoint.health.show-details: never`), so the response
+reports overall status without per-component detail. Typical response:
 
 ```json
 {
@@ -692,6 +694,9 @@ plain string or null, not a JSON object.
 | `TICKET_RESOLVED` | Ticket transitioned to `RESOLVED` |
 | `WEEKLY_REPORT_GENERATED` | Weekly report generated |
 
+`TICKET_DUE_SOON` and `INTERNAL_STATUS_CHANGED` are future event types and are
+not accepted or emitted by the current backend/frontend code.
+
 ### Notification statuses
 
 `PENDING` → `SENT` (simulated delivery by worker). `FAILED` is defined but not
@@ -811,6 +816,8 @@ curl http://localhost:8080/api/tickets/55229745-.../attachments \
 The following are planned for later milestones and are **not implemented**:
 
 - Public self-registration and refresh tokens
+- Automatic ticket triage and triage metadata
 - Real email delivery (SMTP / email provider integration)
+- Due-soon and internal-status notification event expansion
 - Binary file upload, download, and storage
 - Audit logs
