@@ -6,12 +6,25 @@
 .env.*
 !.env.example
 
+# Build output and local dependency folders
+target/
+bin/
+obj/
+node_modules/
+.venv/
+dist/
+
 # Backend build
 backend/target/
 
 # Frontend
 frontend/node_modules/
 frontend/dist/
+
+# SQLite / local databases
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 
 # Frontend TypeScript build artifacts
 frontend/*.tsbuildinfo

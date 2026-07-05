@@ -1,11 +1,20 @@
 # Development-friendly image for the ClientFlow backend.
-# Uses Maven + Eclipse Temurin JDK 21 and runs the app via the
-# Spring Boot Maven plugin, so no local target/ build is required.
+# Uses Eclipse Temurin JDK 21 and runs the app via the Maven Wrapper
+# (./mvnw), so the Maven version is pinned by .mvn/wrapper/maven-wrapper.properties
+# and matches what CI and local developers use. The base image still bundles a
+# Maven 3.9.x (matching the pinned wrapper version) so the wrapper's own
+# distribution download is fast/cached; no local target/ build is required.
 FROM maven:3.9-eclipse-temurin-21
 
 WORKDIR /app
 
-# Copy the build descriptor first so dependency resolution can be cached
+# Copy the Maven wrapper first so it (and any distribution download it triggers)
+# can be cached independently of source changes.
+COPY .mvn ./.mvn
+COPY mvnw ./
+RUN chmod +x ./mvnw
+
+# Copy the build descriptor next so dependency resolution can be cached
 # independently of source changes.
 COPY pom.xml ./
 
@@ -14,4 +23,5 @@ COPY src ./src
 
 EXPOSE 8080
 
-CMD ["mvn", "spring-boot:run"]
+# Run via the wrapper so the container uses the same Maven entrypoint as CI/local.
+CMD ["./mvnw", "spring-boot:run"]

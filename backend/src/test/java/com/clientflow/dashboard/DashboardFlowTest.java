@@ -183,6 +183,47 @@ class DashboardFlowTest {
         assertThat(body.get("averageResolutionHours").asDouble()).isEqualTo(4.0);
     }
 
+    @Test
+    void averageResolutionHoursUsesResolvedAtNotUpdatedAt() throws Exception {
+        // created=base, resolved 4h later. updatedAt is later still (a post-resolution
+        // edit — e.g. a comment), which must NOT skew the resolution metric.
+        Instant base = Instant.parse("2024-01-01T00:00:00Z");
+        Instant resolved = base.plusSeconds(4 * 3600);
+        Instant editedLater = base.plusSeconds(100 * 3600); // long after resolution
+
+        Ticket t = buildTicket(orgA, clientA, null, TicketStatus.RESOLVED, TicketPriority.LOW);
+        Ticket saved = ticketRepository.save(t);
+        setTimestamps(saved.getId(), base, editedLater); // updatedAt drifted forward
+        setResolvedAt(saved.getId(), resolved);          // resolved_at is the true resolution time
+
+        String token = tokenFor("manager@acme.dash");
+        MvcResult result = mockMvc.perform(get("/api/dashboard/summary")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        // 4.0 (from resolved_at), NOT 100.0 (from the drifted updatedAt).
+        assertThat(body.get("averageResolutionHours").asDouble()).isEqualTo(4.0);
+    }
+
+    @Test
+    void resolvedThisWeekUsesResolvedAtNotUpdatedAt() throws Exception {
+        Instant now = Instant.now();
+        // Resolved long ago (not this week), but updatedAt is recent (a later edit).
+        // resolvedThisWeek must count 0, because resolution happened outside the week.
+        Ticket t = buildTicket(orgA, clientA, null, TicketStatus.RESOLVED, TicketPriority.LOW);
+        Ticket saved = ticketRepository.save(t);
+        setTimestamps(saved.getId(), SEED_TIME, now); // updatedAt recent
+        setResolvedAt(saved.getId(), SEED_TIME);      // resolved_at old
+
+        String token = tokenFor("manager@acme.dash");
+        mockMvc.perform(get("/api/dashboard/summary")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resolvedThisWeek").value(0));
+    }
+
     // ── role scoping ──────────────────────────────────────────────────────────
 
     @Test
@@ -414,6 +455,11 @@ class DashboardFlowTest {
     /**
      * Saves a ticket and then patches created_at/updated_at via JDBC,
      * bypassing @PrePersist/@PreUpdate which always stamp now().
+     *
+     * <p>For terminal (RESOLVED/CLOSED) tickets this also seeds resolved_at from
+     * the supplied updatedAt, matching the historical proxy so existing metric
+     * assertions still hold; tests that need resolved_at to differ from updatedAt
+     * use {@link #setResolvedAt}.
      */
     private Ticket saveTicket(Organization org, UserAccount client, UserAccount assignee,
                                TicketStatus status, TicketPriority priority,
@@ -423,6 +469,10 @@ class DashboardFlowTest {
         setTimestamps(saved.getId(), createdAt, updatedAt);
         saved.setCreatedAt(createdAt);
         saved.setUpdatedAt(updatedAt);
+        if (status == TicketStatus.RESOLVED || status == TicketStatus.CLOSED) {
+            setResolvedAt(saved.getId(), updatedAt);
+            saved.setResolvedAt(updatedAt);
+        }
         return saved;
     }
 
@@ -438,6 +488,12 @@ class DashboardFlowTest {
         jdbc.update("UPDATE tickets SET created_at = ?, updated_at = ? WHERE id = ?",
                 java.sql.Timestamp.from(createdAt),
                 java.sql.Timestamp.from(updatedAt),
+                id);
+    }
+
+    private void setResolvedAt(UUID id, Instant resolvedAt) {
+        jdbc.update("UPDATE tickets SET resolved_at = ? WHERE id = ?",
+                resolvedAt == null ? null : java.sql.Timestamp.from(resolvedAt),
                 id);
     }
 

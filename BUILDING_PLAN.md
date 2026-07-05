@@ -4,7 +4,9 @@
 
 **ClientFlow** is a production-style client operations platform for agencies, consultants, IT support teams, and small businesses that manage client requests.
 
-The app turns scattered client communication into structured tickets and assigns work through a role-based ticket workflow with SLA deadline tracking. Planned future capabilities include automated triage and weekly client status report generation. Internal notes, client-visible comments, and SLA tracking are already built (Capstone 5).
+The app turns scattered client communication into structured tickets and assigns work through a role-based ticket workflow with SLA deadline tracking. The current build is Capstone 9: auth, roles, organization isolation, ticket workflow, comments/internal notes, SLA tracking, dashboards/workload views, weekly Markdown reports, simulated notification job history, metadata-only attachment records, Testcontainers-backed migration checks, CI, deployment docs, request-id tracing, and production JWT-secret validation are implemented.
+
+Deferred capabilities are intentionally documented as future work instead of being claimed as shipped: automatic ticket triage, audit logs, public self-registration, refresh tokens, binary attachment upload/download/storage, and real SMTP/Mailpit/email-provider delivery.
 
 This project is designed to prove more than basic CRUD. It should show:
 
@@ -33,11 +35,11 @@ Many teams manage client work across email, spreadsheets, Slack/Discord, shared 
 - Internal notes may accidentally be shared with clients.
 - Weekly reporting takes too much manual effort.
 
-ClientFlow addresses this by centralizing requests into structured tickets with role-based workflow. Current built behavior includes structured tickets, role-based workflow (Manager/Staff/Client), internal and client-facing comments, and SLA deadline tracking with status badges, filters, and an overdue/due-soon dashboard attention view. Roadmap targets include automated triage, notifications, customizable SLA rules, scheduled SLA recalculation, and weekly report generation.
+ClientFlow addresses this by centralizing requests into structured tickets with role-based workflow. Current built behavior includes structured tickets, role-based workflow (Manager/Staff/Client), internal and client-facing comments, SLA deadline tracking with status badges and filters, dashboard/workload APIs, weekly Markdown reports, simulated notification history, and metadata-only attachment records. Roadmap targets include automatic triage, audit logs, customizable SLA rules, public registration/refresh tokens, real email delivery, and binary file storage.
 
-**Portfolio positioning (target — describes full planned scope, not current status):**
+**Portfolio positioning (current build):**
 
-> Building a production-style workflow platform that improves client/team productivity by turning scattered client requests into structured tickets with team assignment, lifecycle state machines, and SLA deadline tracking; planned additions include automated triage, notifications, customizable SLA rules, and weekly report generation.
+> Building a production-style workflow platform that improves client/team productivity by turning scattered client requests into structured tickets with team assignment, lifecycle state machines, SLA deadline tracking, dashboards, weekly Markdown status reports, simulated notification job history, and metadata-only attachment records.
 
 ---
 
@@ -95,7 +97,7 @@ Added on top of the Capstone 3 ticket workflow and in the repo:
 
 See `docs/capstone-logs/capstone-4-comments-internal-notes.md` for the implementation and verification record.
 
-### Current application slice (Capstone 5 — built and verified)
+### Current application slice (SLA tracking — built and verified)
 
 Added on top of the Capstone 4 comments layer and in the repo:
 
@@ -107,18 +109,27 @@ Added on top of the Capstone 4 comments layer and in the repo:
 
 See `docs/capstone-logs/capstone-5-sla-tracking.md` for the implementation and verification record.
 
-### Planned future capabilities (not yet built)
+### Current application slices (dashboard, reports, notifications, attachments, finish/hardening — built and verified)
 
-These are designed in the sections below but are **not** implemented yet — they are the work of Capstone 6 and beyond:
+Added after the SLA tracking slice and now in the repo:
 
-- Public self-registration and refresh tokens
-- Customizable per-organization SLA rules; scheduled SLA recalculation job
-- Email notifications and a notification job worker
-- File attachments and audit logs
-- Weekly client status report generation
-- Endpoint-level OpenAPI/API docs and examples for each new API as it is built (the OpenAPI/Swagger surface itself is already wired in Capstone 1)
-- JUnit/Testcontainers integration tests
-- Production secrets/configuration and deployment hardening
+- Dashboard endpoints: `GET /api/dashboard/summary`, `GET /api/dashboard/workload`, and `GET /api/dashboard/activity`, plus the React dashboard/workload UI.
+- Weekly reports: `POST /api/reports/weekly`, `GET /api/reports/weekly`, and `GET /api/reports/weekly/{id}`, returning and storing Markdown generated from tickets and `CLIENT_VISIBLE` comments only.
+- Notification job history: `GET /api/notifications`, automatic jobs for `NEW_TICKET_SUBMITTED`, `TICKET_ASSIGNED`, `CLIENT_COMMENT_ADDED`, `TICKET_OVERDUE`, `TICKET_RESOLVED`, and `WEEKLY_REPORT_GENERATED`, plus a scheduled worker that simulates delivery by marking `PENDING` jobs `SENT`.
+- Attachment metadata: `POST /api/tickets/{id}/attachments` and `GET /api/tickets/{id}/attachments` store/list metadata fields only (`fileName`, `contentType`, `sizeBytes`, `storagePath`). No binary upload, download, or storage is implemented.
+- Testing/CI/deployment polish: Maven wrapper, frontend lint, GitHub Actions backend/frontend/Docker/E2E jobs, Testcontainers-backed Postgres/Flyway checks, request-id tracing, container healthchecks, deployment docs, and production JWT-secret validation.
+
+### Deferred capabilities
+
+These are designed below as future work and must not be described as shipped:
+
+- Automatic ticket triage with suggested priority/category/assignee and manager-review metadata.
+- Public self-registration and refresh-token rotation.
+- Customizable per-organization SLA rules and a scheduled SLA recalculation job.
+- Real SMTP/Mailpit/email-provider delivery, retry/backoff delivery state, and the future notification events `TICKET_DUE_SOON` and `INTERNAL_STATUS_CHANGED`.
+- Binary file upload/download/storage, whether local `/uploads` or object storage.
+- Audit logs and `GET /api/tickets/{id}/audit`.
+- API collection with Postman/Bruno and live cloud deployment.
 
 ---
 
@@ -174,6 +185,11 @@ Productivity value:
 ---
 
 ### 5.2 Automatic Ticket Triage
+
+**Current status: deferred.** The current `POST /api/tickets` implementation
+uses the request-provided `category` and `priority` directly and computes SLA
+deadlines from that priority. It does not persist suggested category, suggested
+priority, suggested assignee, manager-review flags, or triage reasons.
 
 When a ticket is created, the backend should suggest:
 
@@ -383,23 +399,28 @@ Productivity value:
 
 ### 5.8 Email Notification Queue
 
-Events that should create notification jobs:
+**Current status: simulated notification job history, not real email.** The
+current implementation creates notification jobs automatically for these
+`NotificationEventType` values:
 
-- New ticket submitted
-- Ticket assigned
-- Client comment added
-- Internal status changed
-- Ticket due soon
-- Ticket overdue
-- Ticket resolved
-- Weekly report generated
+- `NEW_TICKET_SUBMITTED`
+- `TICKET_ASSIGNED`
+- `CLIENT_COMMENT_ADDED`
+- `TICKET_OVERDUE`
+- `TICKET_RESOLVED`
+- `WEEKLY_REPORT_GENERATED`
 
-Do not send emails directly inside the API request. Use a notification job table and a background worker.
+`TICKET_DUE_SOON` and `INTERNAL_STATUS_CHANGED` are not defined events in the
+current Java enum or frontend TypeScript union; they are future scope.
+
+Do not send emails directly inside the API request. The current worker does not
+call SMTP, Mailpit, or an email provider; it marks pending jobs `SENT` so the
+job history proves the local workflow.
 
 Flow:
 
 ```txt
-API request -> create notification job -> worker sends email -> update job status
+API request -> create notification job -> worker marks simulated delivery SENT
 ```
 
 Productivity value:
@@ -412,7 +433,9 @@ Productivity value:
 
 ### 5.9 File Attachments
 
-Support file metadata first.
+**Current status: metadata only.** The current app records and displays
+attachment metadata. It does not accept multipart uploads, serve downloads, or
+write binary files to disk/object storage.
 
 Attachment fields:
 
@@ -424,7 +447,7 @@ Attachment fields:
 - Storage path / storage URL
 - Created time
 
-Development version:
+Deferred development version:
 
 ```txt
 Store files in local /uploads folder.
@@ -444,6 +467,11 @@ Productivity value:
 ---
 
 ### 5.10 Audit Log
+
+**Current status: deferred.** There is no `audit_logs` table, `AuditService`, or
+`GET /api/tickets/{id}/audit` endpoint in the current implementation. The
+implemented `RequestIdFilter` provides the request-id source a future audit-log
+implementation can reuse.
 
 Every important action should be recorded.
 
@@ -479,7 +507,7 @@ Productivity value:
 
 ### Backend
 
-Continue the from-scratch Spring Boot backend whose foundation was built in Capstone 1. The list below is the target backend stack for the full project. JWT authentication is implemented in Capstone 2 (on top of the Capstone 1 Spring Security wiring); Testcontainers and the later advanced capabilities are not built yet and remain future work. Swagger/OpenAPI is already wired in the foundation; later capstones add endpoint docs/examples as new APIs are built.
+Continue the from-scratch Spring Boot backend whose foundation was built in Capstone 1. JWT authentication, Swagger/OpenAPI, Testcontainers-backed migration checks, Actuator health, request-id tracing, and the main ticket/report/notification/attachment metadata APIs are implemented. Automatic triage, audit logs, refresh tokens, real email delivery, and binary file storage remain future work.
 
 - Java 21
 - Spring Boot 3.x
@@ -550,9 +578,10 @@ flowchart TD
     C --> H[Swagger/OpenAPI Docs]
 ```
 
-The diagram above is the **target** full architecture. Redis (or a scheduled
-worker), file storage, and an email provider/Mailpit are **future optional**
-components and are not wired up yet.
+The diagram above is the **target** full architecture. The current app has an
+in-process scheduled `NotificationWorker`, but no Redis queue, no binary file
+storage, and no email provider/Mailpit service. Those external components remain
+future optional additions.
 
 Current local development services (the Docker Compose stack today):
 
@@ -565,7 +594,7 @@ postgres
 Future optional services (not in the current Compose stack):
 
 ```txt
-redis    # notification queue / scheduled worker (future)
+redis    # notification queue / retry worker (future)
 mailpit  # local email capture for notifications (future)
 ```
 
@@ -580,7 +609,8 @@ Use PostgreSQL with Flyway migrations.
 ```sql
 id UUID PRIMARY KEY
 name VARCHAR(255) NOT NULL
-plan_type VARCHAR(50) NOT NULL
+slug VARCHAR(255) UNIQUE NOT NULL
+status VARCHAR(50) NOT NULL
 created_at TIMESTAMP NOT NULL
 updated_at TIMESTAMP NOT NULL
 ```
@@ -610,8 +640,9 @@ CLIENT_USER
 
 ### 8.3 tickets
 
-> **Note:** `sla_status` was added by `V4__add_sla_status.sql` (Capstone 5).
-> `resolved_at` and `closed_at` are future additions (not yet in the schema).
+> **Note:** `sla_status` was added by `V4__add_sla_status.sql`.
+> `resolved_at` was added by `V8__add_resolved_at.sql` and is stamped when a
+> ticket enters `RESOLVED`; `closed_at` remains future scope.
 > The V1 actual column name is `assignee_id`; `description` is nullable in V1.
 
 ```sql
@@ -624,10 +655,10 @@ description TEXT                               -- nullable in V1
 category VARCHAR(50) NOT NULL
 priority VARCHAR(50) NOT NULL
 status VARCHAR(50) NOT NULL
-sla_status VARCHAR(50) NOT NULL DEFAULT 'ON_TRACK'  -- added V4 (Capstone 5)
+sla_status VARCHAR(50) NOT NULL DEFAULT 'ON_TRACK'  -- added V4
 first_response_due_at TIMESTAMP
 resolution_due_at TIMESTAMP
--- resolved_at TIMESTAMP                      -- future
+resolved_at TIMESTAMP                         -- added V8
 -- closed_at TIMESTAMP                        -- future
 created_at TIMESTAMP NOT NULL
 updated_at TIMESTAMP NOT NULL
@@ -659,8 +690,12 @@ CLIENT_VISIBLE
 
 ### 8.5 attachments
 
+Current scope is metadata only; `storage_path` is a logical pointer supplied by
+the caller, not proof of local/object binary storage.
+
 ```sql
 id UUID PRIMARY KEY
+organization_id UUID REFERENCES organizations(id)
 ticket_id UUID REFERENCES tickets(id)
 uploaded_by_id UUID REFERENCES users(id)
 file_name VARCHAR(255) NOT NULL
@@ -671,6 +706,8 @@ created_at TIMESTAMP NOT NULL
 ```
 
 ### 8.6 audit_logs
+
+Future/deferred. This table is not present in the current Flyway migrations.
 
 ```sql
 id UUID PRIMARY KEY
@@ -687,41 +724,59 @@ created_at TIMESTAMP NOT NULL
 
 ### 8.7 notification_jobs
 
+Current schema from `V7__add_notifications_and_attachments.sql`:
+
 ```sql
 id UUID PRIMARY KEY
 organization_id UUID REFERENCES organizations(id)
-recipient_email VARCHAR(255) NOT NULL
-template_name VARCHAR(100) NOT NULL
-payload_json JSONB NOT NULL
-status VARCHAR(50) NOT NULL
-attempt_count INT NOT NULL DEFAULT 0
-last_error TEXT
-scheduled_at TIMESTAMP NOT NULL
-sent_at TIMESTAMP
+event_type VARCHAR(64) NOT NULL
+status VARCHAR(16) NOT NULL DEFAULT 'PENDING'
+recipient_id UUID
+ticket_id UUID REFERENCES tickets(id)
+report_id UUID REFERENCES weekly_reports(id)
+payload TEXT
 created_at TIMESTAMP NOT NULL
+updated_at TIMESTAMP NOT NULL
+```
+
+Current event types:
+
+```txt
+NEW_TICKET_SUBMITTED
+TICKET_ASSIGNED
+CLIENT_COMMENT_ADDED
+TICKET_OVERDUE
+TICKET_RESOLVED
+WEEKLY_REPORT_GENERATED
 ```
 
 Notification job statuses:
 
 ```txt
 PENDING
-PROCESSING
 SENT
 FAILED
-CANCELLED
 ```
 
+Future event/delivery scope: `TICKET_DUE_SOON`, `INTERNAL_STATUS_CHANGED`,
+SMTP/Mailpit/email-provider delivery, retry attempts, last-error capture,
+scheduled-at timing, and sent-at timestamps.
+
 ### 8.8 weekly_reports
+
+Current schema from `V6__add_weekly_reports.sql`:
 
 ```sql
 id UUID PRIMARY KEY
 organization_id UUID REFERENCES organizations(id)
 client_id UUID REFERENCES users(id)
-report_start_date DATE NOT NULL
-report_end_date DATE NOT NULL
-content_markdown TEXT NOT NULL
 generated_by_id UUID REFERENCES users(id)
+period_start DATE NOT NULL
+period_end DATE NOT NULL
+title TEXT NOT NULL
+content_markdown TEXT NOT NULL
 created_at TIMESTAMP NOT NULL
+updated_at TIMESTAMP NOT NULL
 ```
 
 ---
@@ -736,23 +791,28 @@ backend/
     auth/
       AuthController.java
       AuthService.java
-      JwtService.java
-      SecurityConfig.java
-      CurrentUser.java
+      AuthenticatedUser.java
+      AuthUserProfile.java
+      JwtAuthenticationFilter.java
+      JwtProperties.java
+      JwtSecretProdValidator.java
+      JwtTokenService.java
+      LoginRequest.java
+      LoginResponse.java
+      RestSecurityErrorHandler.java
+      SecurityBeans.java
 
     users/
-      User.java
-      UserRepository.java
-      UserService.java
-      UserController.java
-      dto/
+      UserAccount.java
+      UserAccountRepository.java
+      UserRole.java
+      UserStatus.java
 
     organizations/
       Organization.java
       OrganizationRepository.java
-      OrganizationService.java
-      OrganizationController.java
-      dto/
+      OrganizationStatus.java
+      OrganizationUsersController.java
 
     tickets/
       Ticket.java
@@ -782,26 +842,29 @@ backend/
       WeeklyReportController.java
 
     notifications/
+      NotificationController.java
       NotificationJob.java
       NotificationJobRepository.java
+      NotificationJobResponse.java
       NotificationService.java
+      NotificationEventType.java
+      NotificationStatus.java
       NotificationWorker.java
-
-    audit/
-      AuditLog.java
-      AuditLogRepository.java
-      AuditService.java
 
     dashboard/
       DashboardController.java
       DashboardService.java
-      dto/
+      DashboardSummaryResponse.java
+      DashboardWorkloadRow.java
+      DashboardActivityRow.java
 
     common/
       ApiError.java
+      AppBeans.java
       GlobalExceptionHandler.java
-      PageResponse.java
-      RequestContext.java
+      HealthController.java
+      RequestIdFilter.java
+      SecurityConfig.java
 ```
 
 ---
@@ -810,54 +873,56 @@ backend/
 
 ### 10.1 Auth APIs
 
+Implemented:
+
 ```http
-POST /api/auth/register
 POST /api/auth/login
-POST /api/auth/refresh
 GET  /api/auth/me
 ```
 
+Future/deferred: public self-registration (`POST /api/auth/register`) and
+refresh-token rotation (`POST /api/auth/refresh`).
+
 ### 10.2 Organization APIs
 
+Implemented:
+
 ```http
-GET    /api/organizations
-POST   /api/organizations
-GET    /api/organizations/{id}
-PATCH  /api/organizations/{id}
+GET /api/organizations/{organizationId}/users
 ```
+
+Future/deferred: broader organization CRUD.
 
 ### 10.3 User APIs
 
-```http
-GET    /api/users
-POST   /api/users/invite
-GET    /api/users/{id}
-PATCH  /api/users/{id}
-PATCH  /api/users/{id}/role
-PATCH  /api/users/{id}/status
-```
+Implemented user management is limited to seeded demo accounts plus the
+role-scoped organization roster above. User invitation, role changes, and status
+management are future/deferred.
 
 ### 10.4 Ticket APIs
+
+Implemented:
 
 ```http
 GET    /api/tickets
 POST   /api/tickets
 GET    /api/tickets/{id}
-PATCH  /api/tickets/{id}
 POST   /api/tickets/{id}/assign
-POST   /api/tickets/{id}/transition
+POST   /api/tickets/{id}/status
 POST   /api/tickets/{id}/comments
 GET    /api/tickets/{id}/comments
 POST   /api/tickets/{id}/attachments
-GET    /api/tickets/{id}/audit
+GET    /api/tickets/{id}/attachments
 ```
 
-Example transition request:
+Future/deferred: general ticket patching, ticket audit history
+(`GET /api/tickets/{id}/audit`), and binary attachment upload/download endpoints.
+
+Example status request:
 
 ```json
 {
-  "nextStatus": "IN_PROGRESS",
-  "reason": "Engineer started investigating the bug"
+  "newStatus": "IN_PROGRESS"
 }
 ```
 
@@ -865,7 +930,6 @@ Example transition request:
 
 ```http
 GET /api/dashboard/summary
-GET /api/dashboard/sla
 GET /api/dashboard/workload
 GET /api/dashboard/activity
 ```
@@ -873,9 +937,15 @@ GET /api/dashboard/activity
 ### 10.6 Report APIs
 
 ```http
-POST /api/reports/weekly/generate
+POST /api/reports/weekly
 GET  /api/reports/weekly
 GET  /api/reports/weekly/{id}
+```
+
+### 10.7 Notification APIs
+
+```http
+GET /api/notifications
 ```
 
 ---
@@ -885,42 +955,37 @@ GET  /api/reports/weekly/{id}
 ### Public Pages
 
 ```txt
+/
+/status
 /login
+```
+
+### Authenticated Pages
+
+```txt
+/dashboard
+/organization/users
+/tickets
+/tickets/new
+/tickets/:id
+/reports/weekly
+/notifications
+```
+
+Role gating:
+
+```txt
+CLIENT_USER cannot access /notifications or /reports/weekly.
+PLATFORM_ADMIN cannot create tickets or comments/attachments but can view allowed records.
+```
+
+Future/deferred pages:
+
+```txt
 /register
-```
-
-### Client Pages
-
-```txt
-/client/dashboard
-/client/tickets
-/client/tickets/new
-/client/tickets/[id]
-/client/reports
-/client/settings
-```
-
-### Staff Pages
-
-```txt
-/app/dashboard
-/app/tickets
-/app/tickets/[id]
-/app/my-work
-/app/reports
-/app/clients
-/app/settings
-```
-
-### Manager/Admin Pages
-
-```txt
-/admin/dashboard
-/admin/users
-/admin/organizations
-/admin/sla-rules
 /admin/audit-logs
-/admin/reports
+binary attachment upload/download UI
+automatic triage review UI
 ```
 
 ---
@@ -969,7 +1034,7 @@ components/
 
 ## 13. MVP Levels
 
-These levels are target completeness tiers for the full project, not capstone boundaries. The checkboxes reflect current build status: completed Capstone 1/2/3/4/5 items (foundation, JWT auth, roles, organization isolation, seed accounts, CI, tests, ticket CRUD, ticket status lifecycle, client-visible comments, internal notes, SLA deadlines, SLA filters, and overdue/due-soon dashboard attention view) are checked; not-yet-built capabilities (full dashboards, reports, audit logs, notifications, attachments, Testcontainers, deployment) remain unchecked.
+These levels are target completeness tiers for the full project, not capstone boundaries. The checkboxes reflect current Capstone 9 build status. Deferred capabilities such as automatic triage, audit logs, public registration/refresh tokens, real email delivery, binary file storage, API collections, and live cloud deployment remain unchecked.
 
 ### Level 1 — Basic Production MVP
 
@@ -1002,13 +1067,13 @@ Reviewer can run the app locally and log in with demo accounts.
 Recommended target level:
 
 - [x] SLA deadlines
-- [x] SLA dashboard (overdue/due-soon cards and attention list; full workload/assignment dashboard is future)
+- [x] SLA dashboard, workload table, and recent activity feed
 - [ ] Audit logs
-- [ ] File attachment metadata
-- [ ] Email notification jobs
-- [ ] Weekly report generator
+- [x] File attachment metadata
+- [x] Notification job history with simulated delivery
+- [x] Weekly report generator
 - [x] Frontend tests
-- [ ] Integration tests with Testcontainers
+- [x] Integration tests with Testcontainers
 - [x] GitHub Actions CI
 
 Deliverable:
@@ -1021,12 +1086,13 @@ The app looks like a real client operations platform, not a CRUD demo.
 
 ### Level 3 — Production-Style Version
 
-- [ ] Redis queue or scheduled notification worker
+- [x] Scheduled notification worker
+- [ ] Redis queue
 - [x] Health endpoint
-- [ ] Structured logs
-- [ ] Request ID tracing
+- [x] Structured logs
+- [x] Request ID tracing
 - [ ] Error monitoring page or logs dashboard
-- [ ] Deployment guide
+- [x] Deployment guide
 - [ ] Cloud deployment
 - [x] Seed demo accounts
 - [ ] API collection with Postman or Bruno
@@ -1222,86 +1288,83 @@ Result:
 Invalid transitions return 400 Bad Request with a clear error message.
 ```
 
-### Example 3 — Weekly Report Internal Note Risk (future scenario)
+### Example 3 — Weekly Report Internal Note Risk
 
 ```md
 ## Weekly Report Internal Note Risk
 
-Scenario (future — reports not yet built):
-When the weekly report generator is implemented, a naive implementation could
-include both CLIENT_VISIBLE comments and INTERNAL staff notes in the generated
-report.
+Scenario:
+The weekly report generator could accidentally include both CLIENT_VISIBLE
+comments and INTERNAL staff notes in the generated report.
 
 Risk:
 The report query must filter by visibility = CLIENT_VISIBLE. Forgetting this
 would expose internal staff discussion to clients.
 
-Planned mitigation:
-ReportService must filter comments by visibility before including them. A
-regression test should verify that INTERNAL comments are absent from generated
+Fix:
+WeeklyReportService filters comments by visibility before including them.
+Regression coverage verifies that INTERNAL comments are absent from generated
 reports.
 
 Note:
 The visibility filtering rule is already enforced in the comment read path
-(GET /api/tickets/{id}/comments). The same logic must be applied to report
-generation when that feature is built.
+(GET /api/tickets/{id}/comments) and reused by the report generation flow.
 ```
 
 ---
 
 ## 17. Docker Compose Plan
 
-Example `compose.yaml`:
+Current `docker-compose.yml`:
 
 ```yaml
 services:
-  frontend:
-    build: ./frontend
-    ports:
-      - "3000:3000"
+  postgres:
+    image: postgres:16-alpine
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8080
+      POSTGRES_DB: ${POSTGRES_DB:-clientflow}
+      POSTGRES_USER: ${POSTGRES_USER:-clientflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clientflow_dev_password}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - clientflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clientflow} -d ${POSTGRES_DB:-clientflow}"]
 
   backend:
     build: ./backend
     ports:
       - "8080:8080"
     environment:
-      - SPRING_PROFILES_ACTIVE=dev
-      - DATABASE_URL=jdbc:postgresql://postgres:5432/clientflow
-      - DATABASE_USERNAME=clientflow
-      - DATABASE_PASSWORD=clientflow
-      - JWT_SECRET=dev-secret-change-me
-      - REDIS_URL=redis://redis:6379
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-clientflow}
+      POSTGRES_USER: ${POSTGRES_USER:-clientflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clientflow_dev_password}
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
 
-  postgres:
-    image: postgres:16
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
     environment:
-      - POSTGRES_DB=clientflow
-      - POSTGRES_USER=clientflow
-      - POSTGRES_PASSWORD=clientflow
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-  redis:
-    image: redis:7
-    ports:
-      - "6379:6379"
-
-  mailpit:
-    image: axllent/mailpit
-    ports:
-      - "8025:8025"
-      - "1025:1025"
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      VITE_PROXY_API_TARGET: ${VITE_PROXY_API_TARGET:-http://backend:8080}
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
-  postgres_data:
+  clientflow_postgres_data:
 ```
+
+There is no current Redis, Mailpit, or upload-volume service. Those belong to
+future queue/email/binary-storage work.
 
 ---
 
@@ -1317,12 +1380,11 @@ The workflow should run:
 
 ```txt
 Backend:
-- setup Java
-- run backend tests
-- build backend
+- setup Java 21
+- run backend tests with ./mvnw -B test
 
 Frontend:
-- setup Node
+- setup Node 20.19
 - install dependencies
 - run lint
 - run tests
@@ -1331,6 +1393,7 @@ Frontend:
 Docker:
 - build backend image
 - build frontend image
+- run Playwright E2E against Docker Compose
 ```
 
 Example workflow:
@@ -1354,7 +1417,7 @@ jobs:
           java-version: 21
       - name: Run backend tests
         working-directory: backend
-        run: ./mvnw test
+        run: ./mvnw -B test
 
   frontend:
     runs-on: ubuntu-latest
@@ -1362,13 +1425,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20.19
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
       - name: Run frontend tests
         working-directory: frontend
-        run: npm test
+        run: npm test -- --run
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
       - name: Build frontend
         working-directory: frontend
         run: npm run build
@@ -1414,7 +1481,14 @@ Do not expose real secrets.
 
 ## 20. README Structure
 
-Use this README format. **This is a final-state template** — populate the Features section to reflect only what is actually built at the time of writing. Do not carry forward unbuilt capabilities (reports, notifications, audit logs, Testcontainers) as if they exist. Internal notes, client-visible comments, and SLA tracking are built and should appear in the current features list.
+Use this README format. Keep the Features section limited to what is actually
+built. Current features include auth/roles, organization isolation, ticket
+workflow, comments/internal notes, SLA tracking, dashboards/workload views,
+weekly Markdown reports, simulated notification job history, attachment
+metadata, Testcontainers-backed migration checks, CI, request-id tracing, and
+deployment docs. Deferred capabilities such as automatic triage, audit logs,
+public registration/refresh tokens, real email delivery, and binary file storage
+belong under Future Work.
 
 ```md
 # ClientFlow — Production Client Operations Portal
@@ -1426,7 +1500,7 @@ ClientFlow is a production-style client operations platform for managing client 
 Small teams often manage client requests across email, spreadsheets, and chat. This creates lost requests, unclear ownership, manual reporting, and weak visibility.
 
 ## Solution
-ClientFlow centralizes client requests into structured tickets with role-based assignment, a lifecycle state machine, and SLA deadline tracking. (Planned additions: automated triage, role-based dashboards, and weekly client report generation.)
+ClientFlow centralizes client requests into structured tickets with role-based assignment, a lifecycle state machine, SLA deadline tracking, dashboards, weekly Markdown reporting, simulated notification history, and attachment metadata.
 
 ## Demo Accounts
 Manager:
@@ -1439,17 +1513,21 @@ Client:
 - Ticket CRUD and status lifecycle
 - Internal notes and client-facing comments
 - SLA deadline tracking with status badges, filters, and dashboard attention view
+- Dashboard summary, workload, and recent activity views
+- Weekly Markdown report generator
+- Notification job history with simulated delivery
+- Attachment metadata records
 - PostgreSQL + Flyway migrations
 - Swagger/OpenAPI docs
 - Docker Compose local development
-- JUnit / integration tests
+- JUnit / Testcontainers / frontend / E2E tests
 
-## Planned Features (not yet built)
-- File attachments
+## Future Work
+- Automatic ticket triage
 - Audit logs
-- Email notification jobs
-- Weekly report generation
-- Assignment dashboard
+- Public self-registration and refresh-token rotation
+- Real SMTP/Mailpit/email-provider delivery
+- Binary attachment upload/download/storage
 
 ## Tech Stack
 Frontend:
@@ -1569,12 +1647,12 @@ Goal: make the project more than CRUD.
 
 Tasks:
 
-- [x] SLA deadline calculation (Capstone 5)
-- [x] Overdue detection and DUE_SOON window (Capstone 5)
+- [x] SLA deadline calculation
+- [x] Overdue detection and DUE_SOON window
 - [ ] Suggested priority
 - [ ] Suggested assignee
-- [ ] Notification job creation
-- [ ] Weekly report generation
+- [x] Notification job creation with simulated delivery
+- [x] Weekly report generation
 
 Deliverable:
 
@@ -1590,11 +1668,11 @@ Goal: make the project visually strong.
 
 Tasks:
 
-- [x] SLA overdue/due-soon metric cards and attention list (Capstone 5)
-- [ ] Full manager/workload dashboard
-- [ ] Staff workload table
-- [ ] Recent activity feed
-- [x] Ticket SLA filters (Capstone 5)
+- [x] SLA overdue/due-soon metric cards and attention list
+- [x] Manager/workload dashboard
+- [x] Staff workload table
+- [x] Recent activity feed
+- [x] Ticket SLA filters
 - [ ] Search
 - [ ] Pagination
 
@@ -1612,13 +1690,13 @@ Goal: make it credible for software engineering roles.
 
 Tasks:
 
-- [ ] Unit tests
-- [ ] Integration tests
-- [ ] Permission tests
+- [x] Unit tests
+- [x] Integration tests
+- [x] Permission tests
 - [ ] API tests
-- [ ] Frontend tests
-- [ ] E2E tests
-- [ ] Debugging writeups
+- [x] Frontend tests
+- [x] E2E tests
+- [x] Debugging writeups
 
 Deliverable:
 
@@ -1634,13 +1712,14 @@ Goal: make it portfolio-ready.
 
 Tasks:
 
-- [ ] GitHub Actions CI
-- [ ] Docker image build
-- [ ] Production environment config
-- [ ] Health endpoint
-- [ ] Structured logging
+- [x] GitHub Actions CI
+- [x] Docker image build
+- [x] Production environment config
+- [x] Health endpoint
+- [x] Structured logging
+- [x] Request ID tracing
 - [ ] Live deployment
-- [ ] Screenshots
+- [x] Screenshots
 - [ ] Demo video
 
 Deliverable:
@@ -1653,52 +1732,43 @@ Public GitHub repo + live demo + professional README.
 
 ## 22. Resume Bullets
 
-> **Template — final-state copy for the completed project.** These bullets
-> describe the full ClientFlow scope once every milestone is built. They are
-> **not** a claim about current status: as of Capstone 5 the foundation, JWT
-> auth, role-based authorization, organization isolation, the ticket workflow
-> (create/assign/status transitions with state machine), ticket comments with
-> internal-note privacy, and SLA deadline tracking are implemented. Dashboards
-> beyond the SLA attention view, reports, audit logs, notifications, file
-> attachments, and Testcontainers tests are **not built yet**. Use these only
-> once the corresponding milestones are complete.
+These bullets describe the current Capstone 9 implementation. Do not add audit
+logs, automatic triage, public registration/refresh tokens, real email delivery,
+or binary file storage until those features are implemented.
 
 ### Strong Version
 
 **ClientFlow — Production Client Operations Portal**  
 *Java 21, Spring Boot, Spring Security, PostgreSQL, Flyway, React/TypeScript, Docker Compose, GitHub Actions, JUnit, Testcontainers*
 
-- Built a production-style client operations portal with role-based JWT authentication, organization-level access control, ticket lifecycle management, internal notes, client comments, file attachment metadata, and audit logs.
-- Implemented Spring Boot REST APIs with PostgreSQL/Flyway persistence, state-machine validation for ticket status transitions, SLA deadline tracking, workload dashboards, and weekly client report generation.
+- Built a production-style client operations portal with role-based JWT authentication, organization-level access control, ticket lifecycle management, internal notes, client comments, SLA tracking, weekly reports, simulated notification history, and file attachment metadata.
+- Implemented Spring Boot REST APIs with PostgreSQL/Flyway persistence, state-machine validation for ticket status transitions, SLA deadline tracking, workload dashboards, weekly Markdown report generation, and metadata-only attachment records.
 - Added backend unit and integration tests with JUnit, Mockito, and Testcontainers to verify auth, permission isolation, ticket workflows, report generation, and database-backed API behavior.
 - Containerized the full stack with Docker Compose and added GitHub Actions CI to run backend/frontend tests, build artifacts, validate API behavior, and support production-style deployment documentation.
 
 ### Shorter Version
 
-- Built a production-style client operations portal using Spring Boot, PostgreSQL, React/TypeScript, Docker Compose, and GitHub Actions, supporting JWT auth, role-based access, ticket workflows, SLA tracking, audit logs, and weekly client reports.
+- Built a production-style client operations portal using Spring Boot, PostgreSQL, React/TypeScript, Docker Compose, and GitHub Actions, supporting JWT auth, role-based access, ticket workflows, SLA tracking, dashboards, notification job history, attachment metadata, and weekly client reports.
 - Added JUnit/Testcontainers integration tests, Swagger/OpenAPI docs, structured error handling, seed demo data, and deployment-ready environment configuration.
 
 ---
 
 ## 23. GitHub Repository Description
 
-> **Template — final-state copy for the completed project.** This describes the
-> full target scope, not current status. As of Capstone 5 the repo implements the
-> foundation, JWT auth, role-based authorization, organization isolation, the
-> ticket workflow (create/assign/state-machine transitions), ticket comments with
-> internal-note privacy, and SLA deadline tracking. Audit logs, notifications,
-> reports, and Testcontainers are **not built yet**. Use this description once
-> those milestones are complete.
+This description reflects the current Capstone 9 implementation. Keep audit
+logs, automatic triage, real email delivery, refresh tokens, and binary storage
+out of the repository description until they ship.
 
 ```txt
-Production-style client operations portal for managing client requests, ticket workflows, SLA deadlines, assignments, internal notes, audit logs, notifications, and weekly status reports. Built with Spring Boot, PostgreSQL, React/TypeScript, Docker Compose, GitHub Actions, JUnit, and Testcontainers.
+Production-style client operations portal for managing client requests, ticket workflows, SLA deadlines, assignments, internal notes, simulated notification history, attachment metadata, and weekly Markdown status reports. Built with Spring Boot, PostgreSQL, React/TypeScript, Docker Compose, GitHub Actions, JUnit, and Testcontainers.
 ```
 
 ---
 
 ## 24. Final Recommended Scope
 
-For a strong junior software engineer portfolio project, finish these first:
+For the current strong junior software engineer portfolio project, these are
+implemented:
 
 1. Auth with four roles
 2. Organization/client isolation
@@ -1707,14 +1777,21 @@ For a strong junior software engineer portfolio project, finish these first:
 5. Internal notes vs client comments
 6. Dashboard with workload and overdue tickets
 7. Weekly report generator
-8. Email notification job table
+8. Notification job table with simulated delivery
 9. File attachment metadata
-10. Audit logs
-11. Swagger/OpenAPI
-12. JUnit + Testcontainers tests
-13. Docker Compose
-14. GitHub Actions
-15. Strong README with screenshots and debugging notes
+10. Swagger/OpenAPI
+11. JUnit + Testcontainers tests
+12. Docker Compose
+13. GitHub Actions
+14. Strong README with screenshots and debugging notes
+
+Future expansion candidates:
+
+1. Automatic triage
+2. Audit logs
+3. Public registration and refresh tokens
+4. Real SMTP/Mailpit/email-provider delivery
+5. Binary attachment upload/download/storage
 
 Do not overbuild advanced AI features until the production foundation is complete.
 
@@ -1750,12 +1827,12 @@ Use this order to avoid getting stuck:
 7. Add SLA calculation
 8. Add dashboard APIs
 9. Add weekly report generator
-10. Add audit logs
-11. Add notification job table
-12. Add file attachment metadata
-13. Add tests
-14. Add CI
-15. Add deployment docs and screenshots
+10. Add notification job table
+11. Add file attachment metadata
+12. Add tests
+13. Add CI
+14. Add deployment docs and screenshots
+15. Add future scope only when intentionally chosen: automatic triage, audit logs, refresh tokens, real email delivery, and binary storage
 
 ---
 
@@ -1775,4 +1852,3 @@ The project is resume-ready when a reviewer can:
 - View API docs
 - Run tests successfully
 - Understand the architecture from the README
-

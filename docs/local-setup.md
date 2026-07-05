@@ -7,15 +7,18 @@ separate backend/frontend processes for development.
 
 - **Docker** (with Docker Compose) — for the containerized stack.
 - **Java 21 (JDK)** — required to build and run the backend.
-- **Maven** — for backend builds, run, and tests.
+- **Maven wrapper included — no system Maven needed.** The backend ships
+  `backend/mvnw` (and `mvnw.cmd`) with the Maven version pinned in
+  `backend/.mvn/wrapper/maven-wrapper.properties`. Use `./mvnw` for all backend
+  builds, runs, and tests; it downloads the pinned Maven 3.9.x on first use.
 - **Node `^20.19.0 || >=22.12.0` / npm** — for the frontend dev server, tests,
   and build. The Vite 8/Vitest toolchain requires Node 20.19+ on the v20 line or
   22.12+ on v22 and newer.
 
-> **Maven must run on JDK 21.** Building with JDK 17 (or any JDK older than 21)
-> fails with `error: release version 21 not supported`. If you hit that error,
+> **The wrapper must run on JDK 21.** Building with JDK 17 (or any JDK older than
+> 21) fails with `error: release version 21 not supported`. If you hit that error,
 > point `JAVA_HOME` at a JDK 21 install and confirm with `java -version` and
-> `mvn -version` (check the "Java version" line Maven reports).
+> `./mvnw -v` (check the "Java version" line Maven reports).
 
 ## Run the full stack with Docker Compose
 
@@ -89,8 +92,8 @@ With Postgres reachable, start and test the backend:
 
 ```bash
 cd backend
-mvn spring-boot:run   # start the backend (must run on JDK 21); Flyway migrates on startup
-mvn test              # run backend tests
+./mvnw spring-boot:run   # start the backend (must run on JDK 21); Flyway migrates on startup
+./mvnw test              # run backend tests
 ```
 
 The backend serves the health endpoint at `/api/health` on port `8080`.
@@ -246,19 +249,25 @@ These steps verify that attachment metadata can be created and listed.
 ```bash
 cd backend
 env JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
-  mvn test
+  ./mvnw test
 ```
 
-Reports 126 tests run. The 3 Postgres/Testcontainers tests are skipped when
-Docker is unavailable; with Docker they validate Flyway + seeded data against
-real Postgres.
+Baseline: 126 `@Test` methods (123 fast H2 + 3 Docker-gated). The
+Testcontainers-backed tests — `PostgresIntegrationTest` (seed/FK checks) and
+`FlywayMigrationValidationTest` (proves all `V*__*.sql` migrations apply +
+validate on real Postgres) — are skipped when Docker is unavailable; with Docker
+they run and validate Flyway + seeded data against real Postgres. This hardening
+pass added further tests; see
+[ClientFlow_IMPLEMENTATION_NOTES.md](../../Building%20Plans/ClientFlow_IMPLEMENTATION_NOTES.md)
+for current observed counts.
 
 ### Frontend unit tests
 
 ```bash
 cd frontend
-npm install
-npm test -- --run   # 105 tests
+npm ci
+npm run lint        # ESLint (flat config): typescript-eslint + react-hooks + react-refresh
+npm test -- --run   # 105 tests (baseline)
 npm run build       # type-check + production bundle
 ```
 

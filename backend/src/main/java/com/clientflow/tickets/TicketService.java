@@ -9,6 +9,8 @@ import com.clientflow.users.UserAccount;
 import com.clientflow.users.UserAccountRepository;
 import com.clientflow.users.UserRole;
 import com.clientflow.users.UserStatus;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -24,13 +26,16 @@ public class TicketService {
     private final UserAccountRepository users;
     private final SlaService slaService;
     private final NotificationService notifications;
+    private final Clock clock;
 
     public TicketService(TicketRepository tickets, UserAccountRepository users,
-                         SlaService slaService, NotificationService notifications) {
+                         SlaService slaService, NotificationService notifications,
+                         Clock clock) {
         this.tickets = tickets;
         this.users = users;
         this.slaService = slaService;
         this.notifications = notifications;
+        this.clock = clock;
     }
 
     public TicketResponse createTicket(AuthenticatedUser principal, CreateTicketRequest request) {
@@ -142,6 +147,14 @@ public class TicketService {
         }
 
         ticket.setStatus(newStatus);
+        // Stamp resolved_at once, on the transition INTO RESOLVED. The current
+        // lifecycle only allows RESOLVED -> CLOSED out of RESOLVED, so resolved_at
+        // is preserved on close (we only set it when entering RESOLVED, never clear
+        // it). If a future reopen transition is added, null resolved_at when leaving
+        // RESOLVED so a subsequent re-resolve stamps a fresh timestamp.
+        if (newStatus == TicketStatus.RESOLVED) {
+            ticket.setResolvedAt(Instant.now(clock));
+        }
         slaService.recalculate(ticket);
         ticket.touch();
         Ticket saved = tickets.save(ticket);
@@ -173,9 +186,11 @@ public class TicketService {
 
     private TicketResponse toResponse(Ticket ticket) {
         UserAccount assignee = ticket.getAssignee();
-        // Re-evaluate SLA status at read time so due-soon/overdue reflect current clock
-        // even if no background scheduler has run since the last save.
-        slaService.recalculate(ticket);
+        // Re-evaluate SLA status at read time so due-soon/overdue reflect the current
+        // clock even if no background scheduler has run since the last save. Compute
+        // into a local var (do NOT call recalculate(), which sets the field on the
+        // managed entity) so read-only GET/list paths issue no UPDATE on flush.
+        TicketSlaStatus slaStatus = slaService.computeStatus(ticket, Instant.now(clock));
         return new TicketResponse(
                 ticket.getId(),
                 ticket.getOrganization().getId(),
@@ -191,7 +206,7 @@ public class TicketService {
                 ticket.getCategory(),
                 ticket.getPriority(),
                 ticket.getStatus(),
-                ticket.getSlaStatus(),
+                slaStatus,
                 ticket.getFirstResponseDueAt(),
                 ticket.getResolutionDueAt(),
                 ticket.getCreatedAt(),

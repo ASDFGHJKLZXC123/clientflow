@@ -7,6 +7,14 @@ clientflow:
     # require authentication (see SecurityConfig).
     public-api-docs: false
 
+    # Production must supply its own JWT signing secret via CLIENTFLOW_JWT_SECRET.
+    # If it is unset, this resolves to the development placeholder and
+    # JwtSecretProdValidator aborts startup (fail-fast) — the validator, not this
+    # file, is the guarantee that prod cannot boot on the placeholder. Supply a
+    # strong 32+ byte value, e.g. `openssl rand -base64 48`.
+    jwt:
+      secret: ${CLIENTFLOW_JWT_SECRET:change-me-local-development-secret-change-me-32b}
+
 # Defense in depth: do not generate or serve the OpenAPI docs / Swagger UI
 # at all in production.
 springdoc:

@@ -34,7 +34,10 @@ in Capstone 2.
   `sla_status` column to `tickets` with a default of `ON_TRACK` and indexes on
   `sla_status` and `(organization_id, sla_status)`; `V5` adds dashboard
   performance indexes; `V6` creates the `weekly_reports` table; `V7` creates the
-  `notification_jobs` and `attachments` tables.
+  `notification_jobs` and `attachments` tables; `V8` adds the `resolved_at`
+  timestamp to `tickets` (stamped when a ticket enters `RESOLVED`, preserved
+  through `RESOLVED -> CLOSED`) plus an index, so resolution metrics are computed
+  from the real resolution time instead of the mutable `updated_at` proxy.
 
 ## Backend Auth & Security
 
@@ -157,9 +160,10 @@ evaluation. It is called by `TicketService` at three points:
   `resolutionDueAt` based on the ticket's priority.
 - **On every status transition** (`recalculate`) — re-evaluates `slaStatus` and
   persists it to the `tickets` table.
-- **On ticket response mapping** (`recalculate`) — recomputes SLA status
-  in-memory when building `TicketResponse`, so callers always receive fresh
-  due-soon/overdue data without requiring a background scheduler.
+- **On ticket response mapping** (`computeStatus`) — recomputes SLA status
+  into a local value when building `TicketResponse`, so callers always receive
+  fresh due-soon/overdue data without requiring a background scheduler and
+  read-only GET/list paths do not mutate managed entities.
 
 ### TicketSlaStatus enum
 
@@ -182,8 +186,8 @@ evaluation. It is called by `TicketService` at three points:
 - `WAITING_ON_CLIENT` ticket status returns `PAUSED_WAITING_ON_CLIENT`.
 - `RESOLVED` or `CLOSED` returns `RESOLVED`.
 - DUE_SOON window is 4 hours for any active deadline.
-- Tickets migrated before Capstone 5 with null deadline fields remain `ON_TRACK`
-  (null-safe guards prevent NPEs).
+- Tickets migrated before the SLA tracking slice with null deadline fields
+  remain `ON_TRACK` (null-safe guards prevent NPEs).
 
 ### Response DTOs
 
@@ -277,12 +281,13 @@ proxies `/api` requests to the backend service.
 
 GitHub Actions runs on push and pull request with five jobs:
 
-- **backend** — JDK 21, `mvn -B test` (126 tests; 3 Postgres/Testcontainers
-  skipped when no Docker socket is available).
+- **backend** — JDK 21, `./mvnw -B test` (144 tests: 138 fast H2/MockMvc tests
+  and 6 Docker-gated Postgres/Testcontainers tests that skip cleanly when Docker
+  is unavailable).
 - **backend-docker** — `docker build` of the backend image to catch
   Dockerfile/compile regressions.
-- **frontend** — Node 20.19, `npm ci`, `npm test -- --run` (105 Vitest unit
-  tests), `npm run build`.
+- **frontend** — Node 20.19, `npm ci`, `npm run lint`, `npm test -- --run`
+  (105 Vitest unit tests), `npm run build`.
 - **frontend-docker** — `docker build` of the frontend image.
 - **e2e** — Playwright Chromium E2E job (depends on backend + frontend passing):
   installs frontend deps, installs Chromium via `npx playwright install --with-deps chromium`,
@@ -302,12 +307,13 @@ GitHub Actions runs on push and pull request with five jobs:
 │          staff internal/client-visible comments,             │
 │          client privacy, and weekly report generation        │
 ├─────────────────────────────────────────────────────────────┤
-│  Postgres / Testcontainers  (3 tests)                       │
+│  Postgres / Testcontainers  (6 tests, Docker-gated)         │
 │  Real Postgres container via Testcontainers                  │
-│  Validates: Flyway migrations + seeded-data correctness     │
+│  Validates: Flyway migrations apply+validate on real         │
+│             Postgres + seeded-data correctness              │
 │  Skipped automatically when Docker is unavailable           │
 ├─────────────────────────────────────────────────────────────┤
-│  Backend unit + MockMvc  (123 tests)                        │
+│  Backend unit + MockMvc  (138 tests)                        │
 │  Spring Boot test slice with H2 in-memory DB                │
 │  Covers: auth, tickets, comments, SLA, reports, notifs,     │
 │          attachments, dashboard — all layers                 │
@@ -401,8 +407,9 @@ The attachment metadata domain lives under
 
 ## Not Built Yet
 
-The following are planned for later capstones and are **not implemented**:
-public self-registration and refresh tokens, customizable per-organization SLA
-rules, scheduled SLA recalculation jobs, real email delivery (SMTP / email
-provider), binary file upload and storage, audit logs, and live deployment to a
-cloud host / production deployment hardening.
+The following are planned for later work and are **not implemented**: automatic
+ticket triage, public self-registration and refresh tokens, customizable
+per-organization SLA rules, scheduled SLA recalculation jobs, real email
+delivery (SMTP / Mailpit / email provider), `TICKET_DUE_SOON` and
+`INTERNAL_STATUS_CHANGED` notification events, binary file upload/download/
+storage, audit logs, and live deployment to a cloud host.

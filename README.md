@@ -122,9 +122,10 @@ Roles are `PLATFORM_ADMIN`, `COMPANY_MANAGER`, `STAFF`, and `CLIENT_USER`.
 Organization isolation is enforced throughout: users can only see tickets in
 their own organization (platform admin sees all).
 
-Public self-registration, refresh tokens, real email delivery, binary file
-storage, audit logs, live deployment to a cloud host, and deeper production
-hardening are **not built yet and planned for future work**. See
+Automatic ticket triage, public self-registration, refresh tokens, real email
+delivery (SMTP/Mailpit/email provider), binary file storage, audit logs, live
+deployment to a cloud host, and deeper production hardening are **not built yet
+and planned for future work**. See
 [BUILDING_PLAN.md](BUILDING_PLAN.md) for the roadmap.
 
 ## Example Generated Weekly Report
@@ -210,19 +211,35 @@ Globex's roster, and vice versa.
 
 ## Running Tests
 
-Backend (requires JDK 21) — 126 tests run; 3 Postgres/Testcontainers tests are
-skipped when Docker is unavailable (`@Testcontainers(disabledWithoutDocker=true)`):
+Backend (requires JDK 21; a Maven Wrapper is included, so **no system Maven is
+needed**). The fast H2 unit/MockMvc suite runs everywhere; the
+Testcontainers-backed tests — the `PostgresIntegrationTest` seed/FK checks and the
+`FlywayMigrationValidationTest` migration check — run only when Docker is
+available and skip cleanly otherwise (`@Testcontainers(disabledWithoutDocker=true)`).
+
+Test counts (source of truth: `grep -rc '@Test' backend/src/test`):
+- Baseline (pre-finish-&-harden): 126 `@Test` methods.
+- Current: **144** `@Test` methods — **138 fast H2** + **6 Docker-gated**
+  (`PostgresIntegrationTest` + `FlywayMigrationValidationTest`).
+- Added by the finish-&-harden work: the migration-validation test, the prod
+  JWT-secret validator test, the read-path no-write test, the resolved-at
+  lifecycle + resolution-metric tests, the null-safe activity-sort test, and the
+  Phase 3.1 request-id filter tests (`RequestIdFilterTest`, +4).
+
+See `IMPLEMENTATION_LOG.md` at the repo root for the task-by-task status and the
+exact "verify locally" commands.
 
 ```bash
 cd backend
-mvn test
+./mvnw test          # uses the wrapper; downloads Maven 3.9.x on first run
 ```
 
-Frontend unit suite — 105 tests:
+Frontend — lint + unit suite (105 tests baseline):
 
 ```bash
 cd frontend
-npm install
+npm ci
+npm run lint
 npm test -- --run
 ```
 

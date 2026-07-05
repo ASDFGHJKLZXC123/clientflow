@@ -20,7 +20,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # health drives readiness checks; info is a lightweight build/app descriptor.
+        include: health,info
   endpoint:
     health:
       show-details: never
