@@ -6,6 +6,11 @@
 # distribution download is fast/cached; no local target/ build is required.
 FROM maven:3.9-eclipse-temurin-21
 
+# The pinned Maven Wrapper distribution is a ZIP archive.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Copy the Maven wrapper first so it (and any distribution download it triggers)
